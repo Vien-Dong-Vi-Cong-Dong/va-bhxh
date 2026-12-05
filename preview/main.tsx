@@ -15,6 +15,8 @@ const json = (status: number, body: unknown) =>
 // Không có máy chủ nên chỉ kiểm tra được nội dung token (aud, hạn, email đã xác minh) và danh sách Phân quyền
 // lưu trên trình duyệt – đủ để chặn người lạ ở bản demo, KHÔNG thay thế xác thực phía máy chủ.
 const CLIENT_ID = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+// Bắt buộc đăng nhập; chỉ tắt khi build với VITE_AUTH_DISABLED=true (bản xem trước nội bộ)
+const AUTH_ON = String(import.meta.env.VITE_AUTH_DISABLED || '').toLowerCase() !== 'true';
 const SKEY = 'vd.preview.session';
 const authorized = (email: string) => listAvailableUsers().find((u: { email: string }) => u.email === email.toLowerCase().trim()) || null;
 function sessionEmail(): string | null {
@@ -34,7 +36,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const a = url.match(/\/api\/auth\/(config|me|google|logout)/);
   if (a) {
-    if (a[1] === 'config') return json(200, { enabled: !!CLIENT_ID, clientId: CLIENT_ID || null, allowedDomain: null });
+    if (a[1] === 'config') return json(200, { enabled: AUTH_ON, clientId: CLIENT_ID || null, allowedDomain: null });
     if (a[1] === 'logout') { sessionStorage.removeItem(SKEY); return json(200, { ok: true }); }
     if (a[1] === 'me') {
       const e = sessionEmail();
@@ -42,7 +44,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     }
     try {
       const c = decodeJwt(JSON.parse(String(init?.body || '{}')).credential);
-      if (c.aud !== CLIENT_ID || Number(c.exp) * 1000 < Date.now() || !c.email_verified) throw new Error('Phiên đăng nhập Google không hợp lệ.');
+      if (!CLIENT_ID || c.aud !== CLIENT_ID || Number(c.exp) * 1000 < Date.now() || !c.email_verified) throw new Error('Phiên đăng nhập Google không hợp lệ.');
       const u = authorized(String(c.email));
       if (!u) return json(403, { error: `Tài khoản ${c.email} không có trong danh sách phân quyền hoặc đã bị khóa. Vui lòng liên hệ quản trị viên.`, code: 'not_authorized', email: c.email });
       sessionStorage.setItem(SKEY, JSON.stringify({ e: u.email, x: Date.now() + 12 * 3600_000 }));
@@ -54,9 +56,9 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const m = url.match(/\/api\/(rpc\/([^?#]+)|users|health)/);
   if (!m) return realFetch(input, init);
   if (m[1] === 'health') return json(200, { status: 'ok' });
-  const sess = CLIENT_ID ? sessionEmail() : null;
-  if (CLIENT_ID && !sess) return json(401, { ok: false, error: 'Vui lòng đăng nhập lại.', code: 'auth_required' });
-  if (m[1] === 'users') return json(200, { users: CLIENT_ID ? [] : listAvailableUsers(), defaultEmail: DEFAULT_ADMIN_EMAIL });
+  const sess = AUTH_ON ? sessionEmail() : null;
+  if (AUTH_ON && !sess) return json(401, { ok: false, error: 'Vui lòng đăng nhập lại.', code: 'auth_required' });
+  if (m[1] === 'users') return json(200, { users: AUTH_ON ? [] : listAvailableUsers(), defaultEmail: DEFAULT_ADMIN_EMAIL });
   const fn = decodeURIComponent(m[2]);
   if (!Object.prototype.hasOwnProperty.call(API_METHODS, fn)) return json(404, { error: `Không tìm thấy chức năng "${fn}".` });
   const headers = new Headers(init?.headers);

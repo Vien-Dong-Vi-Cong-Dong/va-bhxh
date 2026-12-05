@@ -54,7 +54,8 @@ export default function App() {
   useEffect(() => {
     fetchAuth()
       .then(({ config, user }) => setAuth({ phase: !config.enabled || user ? 'app' : 'login', config, user }))
-      .catch(() => setAuth({ phase: 'app' }));
+      // Không kiểm tra được đăng nhập → vẫn chặn, hiện trang đăng nhập (không bao giờ vào thẳng)
+      .catch(() => setAuth({ phase: 'login', config: { enabled: true, clientId: null, allowedDomain: null } }));
   }, []);
 
   useEffect(() => {

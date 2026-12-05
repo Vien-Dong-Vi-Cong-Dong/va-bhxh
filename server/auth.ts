@@ -1,7 +1,7 @@
 /**
  * Đăng nhập bằng Google cho các tài khoản có trong tab "Phân quyền".
  *
- * - Bật khi đặt biến môi trường GOOGLE_CLIENT_ID (OAuth Client ID loại "Web application").
+ * - Luôn bắt buộc (trừ khi AUTH_DISABLED=true); cần GOOGLE_CLIENT_ID (OAuth Client ID loại "Web application").
  * - Trình duyệt lấy ID token qua Google Identity Services, gửi lên POST /api/auth/google.
  * - Máy chủ xác minh token với Google (chữ ký, aud, hạn, email đã xác minh), rồi chỉ cho vào
  *   nếu email có trong Phân quyền và không ở trạng thái "Khóa".
@@ -12,7 +12,11 @@ import type { Request, Response } from 'express';
 import { listAvailableUsers } from './bhxhCore.js';
 
 export const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
-export const AUTH_ENABLED = !!GOOGLE_CLIENT_ID;
+/** Bắt buộc đăng nhập. Chỉ tắt khi đặt rõ AUTH_DISABLED=true (môi trường phát triển). */
+export const AUTH_ENABLED = String(process.env.AUTH_DISABLED || '').toLowerCase() !== 'true';
+if (AUTH_ENABLED && !GOOGLE_CLIENT_ID) {
+  console.warn('[BHXH] Bắt buộc đăng nhập nhưng chưa đặt GOOGLE_CLIENT_ID: chưa ai đăng nhập được.');
+}
 /** Tùy chọn: chỉ nhận tài khoản thuộc tên miền Google Workspace này (vd: viendong.me). */
 const ALLOWED_HD = (process.env.GOOGLE_ALLOWED_DOMAIN || '').trim().toLowerCase();
 const SESSION_HOURS = Math.max(1, Number(process.env.SESSION_HOURS) || 12);
@@ -131,7 +135,8 @@ export function authMe(req: Request, res: Response) {
 }
 
 export async function authGoogle(req: Request, res: Response) {
-  if (!AUTH_ENABLED) return res.status(400).json({ error: 'Chưa bật đăng nhập Google (GOOGLE_CLIENT_ID).' });
+  if (!AUTH_ENABLED) return res.status(400).json({ error: 'Đăng nhập đang tắt (AUTH_DISABLED=true).' });
+  if (!GOOGLE_CLIENT_ID) return res.status(503).json({ error: 'Máy chủ chưa cấu hình GOOGLE_CLIENT_ID.' });
   try {
     const claims = await verifyGoogleIdToken(String(req.body?.credential || ''));
     const email = String(claims.email).toLowerCase().trim();
