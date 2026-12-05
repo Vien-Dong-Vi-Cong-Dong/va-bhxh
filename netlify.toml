@@ -1,0 +1,9 @@
+# Netlify: bản web tĩnh (chạy hoàn toàn trong trình duyệt)
+[build]
+  command = "npm run build:preview"
+  publish = "dist-preview"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
