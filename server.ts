@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { API_METHODS, callApi, ensureSeeded, listAvailableUsers } from './server/bhxhCore.js';
 import { DEFAULT_ADMIN_EMAIL, runWithUserEmail } from './server/gasShim.ts';
+import { AUTH_ENABLED, authConfig, authGoogle, authLogout, authMe, sessionUser } from './server/auth.ts';
 
 async function startServer() {
   ensureSeeded();
@@ -12,16 +13,36 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '25mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
 
+  // ---- Đăng nhập Google (bật khi có GOOGLE_CLIENT_ID) ----
+  app.get('/api/auth/config', authConfig);
+  app.get('/api/auth/me', authMe);
+  app.post('/api/auth/google', authGoogle);
+  app.post('/api/auth/logout', authLogout);
+  if (AUTH_ENABLED) {
+    // Mọi API dữ liệu đều cần phiên đăng nhập hợp lệ của tài khoản có trong Phân quyền
+    app.use(['/api/users', '/api/rpc'], (req, res, next) => {
+      const u = sessionUser(req);
+      if (!u) {
+        res.status(401).json({ ok: false, error: 'Phiên đăng nhập đã hết hạn hoặc tài khoản không còn quyền truy cập. Vui lòng đăng nhập lại.', code: 'auth_required' });
+        return;
+      }
+      res.locals.userEmail = u.email;
+      next();
+    });
+  }
+
   app.get('/api/users', (_req, res) => {
     try {
       res.json({
-        users: listAvailableUsers(),
+        // Khi đã bật đăng nhập Google thì không cho chuyển tài khoản thử quyền
+        users: AUTH_ENABLED ? [] : listAvailableUsers(),
         defaultEmail: DEFAULT_ADMIN_EMAIL,
       });
     } catch (err) {
@@ -37,8 +58,10 @@ async function startServer() {
       return;
     }
     const headerEmail = req.headers['x-user-email'];
-    const email =
-      (Array.isArray(headerEmail) ? headerEmail[0] : headerEmail) || DEFAULT_ADMIN_EMAIL;
+    // Đã bật đăng nhập: chỉ tin email của phiên (bỏ qua header X-User-Email do trình duyệt gửi)
+    const email = AUTH_ENABLED
+      ? String(res.locals.userEmail)
+      : (Array.isArray(headerEmail) ? headerEmail[0] : headerEmail) || DEFAULT_ADMIN_EMAIL;
     const args = Array.isArray(req.body?.args) ? req.body.args : [];
 
     try {
