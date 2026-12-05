@@ -5,10 +5,31 @@ const KEY = 'vd.preview.db';
 const isDb = (p: string) => String(p).endsWith('bhxh-db.json');
 let memory: string | null = null;
 
+const PQ = 'Phân quyền';
+type Db = { sheets: Record<string, unknown[][]> };
+
+/** Thêm vào dữ liệu đã lưu các tài khoản Phân quyền có trong dữ liệu gốc mà trình duyệt chưa có
+ *  (vd: Admin mới được thêm sau khi người dùng đã mở bản cũ). Không ghi đè dòng đã có. */
+function mergeSeedPermissions(stored: string): string {
+  try {
+    const db = JSON.parse(stored) as Db;
+    const cur = db.sheets?.[PQ];
+    const base = (seed as unknown as Db).sheets?.[PQ];
+    if (!Array.isArray(cur) || !Array.isArray(base)) return stored;
+    const have = new Set(cur.slice(1).map((r) => String(r[0] || '').toLowerCase().trim()));
+    const missing = base.slice(1).filter((r) => !have.has(String(r[0] || '').toLowerCase().trim()));
+    if (!missing.length) return stored;
+    cur.push(...missing.map((r) => [...r]));
+    return JSON.stringify(db);
+  } catch {
+    return stored;
+  }
+}
+
 function read(): string {
   try {
     const v = localStorage.getItem(KEY);
-    if (v) return v;
+    if (v) return mergeSeedPermissions(v);
   } catch { /* ignore */ }
   return memory ?? JSON.stringify(seed);
 }
