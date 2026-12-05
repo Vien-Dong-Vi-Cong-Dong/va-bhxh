@@ -1,0 +1,5 @@
+# Cloudflare Pages: bản web tĩnh (chạy hoàn toàn trong trình duyệt)
+# Build command: npm run build:preview   ·   Output directory: dist-preview
+name = "bhxh-vien-dong"
+pages_build_output_dir = "dist-preview"
+compatibility_date = "2026-12-01"
