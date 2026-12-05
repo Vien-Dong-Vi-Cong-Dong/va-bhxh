@@ -3186,7 +3186,7 @@ export function ensureSeeded() {
       // Cập nhật thông tin công ty mẫu
       apiSaveInfo({
         maCty: "CTY01",
-        tenCty: "CÔNG TY TNHH CÔNG NGHỆ & DỊCH VỤ VIỆT NAM",
+        tenCty: "CÔNG TY CỔ PHẦN ĐẦU TƯ PHÁT TRIỂN THƯƠNG MẠI VIỄN ĐÔNG",
         mst: "0109998888",
         diaChi: "Tầng 8, Tòa nhà Sông Hồng, 165 Thái Hà, Đống Đa, Hà Nội",
         vung: "Vùng I",
