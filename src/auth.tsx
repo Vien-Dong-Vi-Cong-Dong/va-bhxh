@@ -3,7 +3,7 @@
  * Chỉ tài khoản có trong tab "Phân quyền" (không bị Khóa) mới vào được – máy chủ kiểm tra.
  */
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import type { Lang } from './i18n';
 import logoMark from './assets/vd-mark.png';
 
@@ -58,6 +58,7 @@ export async function logout() {
     gis()?.disableAutoSelect();
   } catch { /* ignore */ }
   await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  try { sessionStorage.setItem('vd.signedOut', '1'); } catch { /* ignore */ }
   location.reload();
 }
 
@@ -87,6 +88,7 @@ const TXT = {
     secure: 'Xác thực bởi Google · Phiên được mã hóa',
     noAccess: 'Chưa có quyền? Liên hệ quản trị viên để được thêm vào danh sách phân quyền.',
     expired: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    signedOut: 'Bạn đã đăng xuất an toàn. Hẹn gặp lại!',
     denied: (e: string) => `Tài khoản ${e} không có trong danh sách phân quyền hoặc đã bị khóa. Vui lòng liên hệ quản trị viên.`,
   },
   en: {
@@ -101,6 +103,7 @@ const TXT = {
     secure: 'Secured by Google · Encrypted session',
     noAccess: 'No access yet? Ask an administrator to add you to the permission list.',
     expired: 'Your session has expired. Please sign in again.',
+    signedOut: 'You have been signed out safely. See you soon!',
     denied: (e: string) => `${e} is not on the permission list or has been locked. Please contact an administrator.`,
   },
 };
@@ -123,6 +126,13 @@ export function LoginScreen({
   const t = TXT[lang];
   const btnRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>(expired ? t.expired : '');
+  const [signedOut, setSignedOut] = useState<boolean>(() => {
+    try {
+      const v = sessionStorage.getItem('vd.signedOut') === '1';
+      sessionStorage.removeItem('vd.signedOut');
+      return v;
+    } catch { return false; }
+  });
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -145,6 +155,7 @@ export function LoginScreen({
           callback: async (resp: { credential?: string }) => {
             setBusy(true);
             setError('');
+            setSignedOut(false);
             try {
               const r = await fetch('/api/auth/google', {
                 method: 'POST',
@@ -207,6 +218,13 @@ export function LoginScreen({
             </div>
           )}
         </div>
+
+        {signedOut && !error && (
+          <div className="login-ok" role="status">
+            <CheckCircle2 />
+            <span>{t.signedOut}</span>
+          </div>
+        )}
 
         {error && (
           <div className="login-err" role="alert">

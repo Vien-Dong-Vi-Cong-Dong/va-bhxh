@@ -223,8 +223,9 @@ export default function App() {
           <span className="tool-sep" />
           {tools}
           {auth.config?.enabled && (
-            <button className="tool-btn" onClick={logout} title={t.logout} aria-label={t.logout}>
+            <button className="tool-btn logout-btn" onClick={logout} title={t.logout} aria-label={t.logout}>
               <LogOut />
+              <span>{t.logout}</span>
             </button>
           )}
           <span className="tool-sep" />
