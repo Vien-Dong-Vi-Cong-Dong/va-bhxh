@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { API_METHODS, callApi, ensureSeeded, listAvailableUsers } from './server/bhxhCore.js';
 import { DEFAULT_ADMIN_EMAIL, runWithUserEmail } from './server/gasShim.ts';
-import { AUTH_ENABLED, authConfig, authGoogle, authLogout, authMe, sessionUser } from './server/auth.ts';
+import { AUTH_ENABLED, authConfig, authGoogle, authLogout, authMe, sessionUser, verifyCsrf } from './server/auth.ts';
 
 async function startServer() {
   ensureSeeded();
@@ -20,14 +20,53 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
-  // ---- Đăng nhập Google (bật khi có GOOGLE_CLIENT_ID) ----
+  // ---- Đăng nhập Google (Firebase Auth hoặc GOOGLE_CLIENT_ID) ----
+  app.get('/__/auth/handler', (_req, res) => {
+    res.type('html').send(`<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xác thực Google · Quản lý BHXH</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #f7f8f7; color: #1a2420; padding: 20px; text-align: center; }
+    .box { max-width: 380px; background: #fff; border: 1px solid #e6eae7; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(16,24,20,.08); }
+  </style>
+</head>
+<body>
+  <div class="box" id="msg">Đang hoàn tất đăng nhập Google…</div>
+  <script>
+    (function () {
+      var msgEl = document.getElementById('msg');
+      var hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      var query = new URLSearchParams(window.location.search);
+      var idToken = hash.get('id_token') || '';
+      var state = hash.get('state') || query.get('state') || '';
+      var err = hash.get('error_description') || hash.get('error') || query.get('error_description') || query.get('error') || '';
+      var payload = { type: 'vd-google-oauth', idToken: idToken, state: state, error: err };
+      if (window.opener && !window.opener.closed) {
+        try {
+          window.opener.postMessage(payload, window.location.origin);
+          msgEl.textContent = err ? ('Đăng nhập không thành công: ' + err) : 'Đã xác thực xong. Cửa sổ này sẽ tự đóng…';
+          setTimeout(function () { window.close(); }, 350);
+          return;
+        } catch (e) {}
+      }
+      msgEl.textContent = err
+        ? ('Đăng nhập không thành công: ' + err)
+        : 'Không thể gửi kết quả về cửa sổ chính (trình duyệt đã tách cửa sổ). Hãy đóng tab này và mở ứng dụng ở tab mới để đăng nhập.';
+    })();
+  </script>
+</body>
+</html>`);
+  });
   app.get('/api/auth/config', authConfig);
   app.get('/api/auth/me', authMe);
-  app.post('/api/auth/google', authGoogle);
-  app.post('/api/auth/logout', authLogout);
+  app.post('/api/auth/google', verifyCsrf, authGoogle);
+  app.post('/api/auth/logout', verifyCsrf, authLogout);
   if (AUTH_ENABLED) {
     // Mọi API dữ liệu đều cần phiên đăng nhập hợp lệ của tài khoản có trong Phân quyền
-    app.use(['/api/users', '/api/rpc'], (req, res, next) => {
+    app.use(['/api/users', '/api/rpc'], verifyCsrf, (req, res, next) => {
       const u = sessionUser(req);
       if (!u) {
         res.status(401).json({ ok: false, error: 'Phiên đăng nhập đã hết hạn hoặc tài khoản không còn quyền truy cập. Vui lòng đăng nhập lại.', code: 'auth_required' });

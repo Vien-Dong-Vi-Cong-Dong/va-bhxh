@@ -1,22 +1,78 @@
 /**
  * Đăng nhập bằng Google cho các tài khoản có trong tab "Phân quyền".
  *
- * - Luôn bắt buộc (trừ khi AUTH_DISABLED=true); cần GOOGLE_CLIENT_ID (OAuth Client ID loại "Web application").
- * - Trình duyệt lấy ID token qua Google Identity Services, gửi lên POST /api/auth/google.
- * - Máy chủ xác minh token với Google (chữ ký, aud, hạn, email đã xác minh), rồi chỉ cho vào
- *   nếu email có trong Phân quyền và không ở trạng thái "Khóa".
- * - Phiên đăng nhập là cookie HttpOnly ký HMAC-SHA256 (SESSION_SECRET), mặc định 12 giờ.
+ * Hỗ trợ 2 chế độ:
+ * 1) Firebase Authentication (mặc định trong AI Studio qua firebase-applet-config.json):
+ *    Trình duyệt đăng nhập Google bằng Firebase Auth (signInWithPopup), gửi ID token lên POST /api/auth/google;
+ *    máy chủ xác minh bằng firebase-admin verifyIdToken().
+ * 2) Google Identity Services (khi đặt GOOGLE_CLIENT_ID):
+ *    Trình duyệt lấy ID token qua GIS, gửi lên POST /api/auth/google; máy chủ xác minh với Google tokeninfo.
+ *
+ * Phiên đăng nhập sử dụng cookie HttpOnly (SameSite=None; Secure; Partitioned khi HTTPS) ký HMAC-SHA256,
+ * đồng thời hỗ trợ header Authorization: Bearer cho môi trường iframe chặn cookie bên thứ ba.
  */
 import crypto from 'node:crypto';
-import type { Request, Response } from 'express';
-import { listAvailableUsers } from './bhxhCore.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { NextFunction, Request, Response } from 'express';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { ensureInitialGoogleAdmin, listAvailableUsers } from './bhxhCore.js';
 
+interface FirebaseAppletConfig {
+  projectId?: string;
+  appId?: string;
+  apiKey?: string;
+  authDomain?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  oAuthClientId?: string;
+}
+
+function loadFirebaseWebConfig(): FirebaseAppletConfig | null {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (!fs.existsSync(cfgPath)) return null;
+    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as FirebaseAppletConfig;
+    if (!raw?.projectId || raw.projectId === 'remixed-project-id' || !raw.apiKey || !raw.authDomain) {
+      return null;
+    }
+    return {
+      projectId: raw.projectId,
+      appId: raw.appId,
+      apiKey: raw.apiKey,
+      authDomain: raw.authDomain,
+      storageBucket: raw.storageBucket,
+      messagingSenderId: raw.messagingSenderId,
+      oAuthClientId: typeof raw.oAuthClientId === 'string' ? raw.oAuthClientId.trim() : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const FIREBASE_WEB_CONFIG = loadFirebaseWebConfig();
 export const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 /** Bắt buộc đăng nhập. Chỉ tắt khi đặt rõ AUTH_DISABLED=true (môi trường phát triển). */
 export const AUTH_ENABLED = String(process.env.AUTH_DISABLED || '').toLowerCase() !== 'true';
-if (AUTH_ENABLED && !GOOGLE_CLIENT_ID) {
-  console.warn('[BHXH] Bắt buộc đăng nhập nhưng chưa đặt GOOGLE_CLIENT_ID: chưa ai đăng nhập được.');
+export const AUTH_MODE: 'gis' | 'firebase' | 'none' = GOOGLE_CLIENT_ID
+  ? 'gis'
+  : FIREBASE_WEB_CONFIG
+    ? 'firebase'
+    : 'none';
+
+if (AUTH_ENABLED && AUTH_MODE === 'none') {
+  console.warn('[BHXH] Bắt buộc đăng nhập nhưng chưa cấu hình Firebase hoặc GOOGLE_CLIENT_ID: chưa ai đăng nhập được.');
 }
+
+function getFirebaseAdminAuth() {
+  if (!FIREBASE_WEB_CONFIG?.projectId) return null;
+  const app = getApps().length
+    ? getApp()
+    : initializeApp({ projectId: FIREBASE_WEB_CONFIG.projectId });
+  return getAdminAuth(app);
+}
+
 /** Tùy chọn: chỉ nhận tài khoản thuộc tên miền Google Workspace này (vd: viendong.me). */
 const ALLOWED_HD = (process.env.GOOGLE_ALLOWED_DOMAIN || '').trim().toLowerCase();
 const SESSION_HOURS = Math.max(1, Number(process.env.SESSION_HOURS) || 12);
@@ -46,7 +102,7 @@ export function findAuthorizedUser(email: string): AuthUser | null {
   return u ? { email: u.email, hoTen: u.hoTen, vaiTro: u.vaiTro } : null;
 }
 
-// ---------- Cookie phiên ----------
+// ---------- Cookie / Token phiên ----------
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 const sign = (data: string) => crypto.createHmac('sha256', SECRET).update(data).digest('base64url');
 
@@ -78,27 +134,60 @@ function getCookie(req: Request, name: string): string {
   return '';
 }
 
+function getBearerToken(req: Request): string {
+  const h = req.headers.authorization;
+  if (!h || typeof h !== 'string') return '';
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : '';
+}
+
 function setSessionCookie(req: Request, res: Response, value: string, maxAgeSec: number) {
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const sameSite = secure ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
   res.setHeader(
     'Set-Cookie',
-    `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`,
+    `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; ${sameSite}; Max-Age=${maxAgeSec}`,
   );
 }
 
 /** Người dùng của phiên hiện tại (kiểm tra lại Phân quyền mỗi lần, để khóa tài khoản có hiệu lực ngay). */
 export function sessionUser(req: Request): AuthUser | null {
-  const t = readToken(getCookie(req, COOKIE));
+  const cookieToken = getCookie(req, COOKIE);
+  const bearerToken = getBearerToken(req);
+  const t = readToken(cookieToken || bearerToken);
   if (!t) return null;
   const u = findAuthorizedUser(t.email);
   return u ? { ...u, picture: t.picture } : null;
 }
 
-// ---------- Xác minh ID token Google ----------
+/** Kiểm tra chống CSRF cho các yêu cầu thay đổi dữ liệu sử dụng cookie. */
+export function verifyCsrf(req: Request, res: Response, next: NextFunction) {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  // Yêu cầu có Bearer token không chịu rủi ro CSRF từ cookie tự động gửi
+  if (getBearerToken(req)) return next();
+  // Yêu cầu có header tùy chỉnh XMLHttpRequest được bảo vệ bởi CORS preflight
+  if (req.headers['x-requested-with'] === 'XMLHttpRequest') return next();
+  const origin = req.headers.origin;
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) || req.headers.host;
+  if (origin && host) {
+    try {
+      if (new URL(origin).host === host) return next();
+    } catch {
+      // fall through
+    }
+    res.status(403).json({ ok: false, error: 'Yêu cầu không hợp lệ (CSRF).' });
+    return;
+  }
+  next();
+}
+
+// ---------- Xác minh ID token Google (GIS / OAuth2) & Firebase ----------
 interface GoogleClaims {
   aud: string;
   iss: string;
   exp: string | number;
+  nonce?: string;
   email?: string;
   email_verified?: string | boolean;
   hd?: string;
@@ -107,14 +196,17 @@ interface GoogleClaims {
 }
 
 /** Xác minh bằng endpoint tokeninfo của Google (Google kiểm tra chữ ký), rồi tự kiểm aud/iss/hạn/email. */
-export async function verifyGoogleIdToken(idToken: string): Promise<GoogleClaims> {
+export async function verifyGoogleIdToken(idToken: string, expectedNonce?: string): Promise<GoogleClaims> {
   if (!idToken || idToken.length > 4096) throw new Error('Thiếu thông tin đăng nhập Google.');
+  const allowedAudiences = [GOOGLE_CLIENT_ID, FIREBASE_WEB_CONFIG?.oAuthClientId].filter(Boolean) as string[];
+  if (!allowedAudiences.length) throw new Error('Máy chủ chưa cấu hình Google Client ID.');
   const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
   if (!r.ok) throw new Error('Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn.');
   const c = (await r.json()) as GoogleClaims;
-  if (c.aud !== GOOGLE_CLIENT_ID) throw new Error('Token không dành cho ứng dụng này.');
+  if (!allowedAudiences.includes(c.aud)) throw new Error('Token không dành cho ứng dụng này.');
   if (c.iss !== 'accounts.google.com' && c.iss !== 'https://accounts.google.com') throw new Error('Nguồn token không hợp lệ.');
   if (Number(c.exp) * 1000 < Date.now()) throw new Error('Phiên đăng nhập Google đã hết hạn.');
+  if (expectedNonce && c.nonce !== expectedNonce) throw new Error('Mã xác thực phiên (nonce) không khớp.');
   if (!c.email || !(c.email_verified === true || c.email_verified === 'true')) throw new Error('Email Google chưa được xác minh.');
   if (ALLOWED_HD && String(c.hd || '').toLowerCase() !== ALLOWED_HD) {
     throw new Error(`Chỉ chấp nhận tài khoản thuộc tên miền ${ALLOWED_HD}.`);
@@ -122,9 +214,40 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleClaims
   return c;
 }
 
+async function verifyFirebaseGoogleToken(idToken: string): Promise<{ email: string; name?: string; picture?: string }> {
+  if (!idToken || idToken.length > 8192) throw new Error('Thiếu thông tin đăng nhập Google.');
+  const adminAuth = getFirebaseAdminAuth();
+  if (!adminAuth) throw new Error('Máy chủ chưa cấu hình Firebase Authentication.');
+  const decoded = await adminAuth.verifyIdToken(idToken);
+  const email = String(decoded.email || '').toLowerCase().trim();
+  if (!email || decoded.email_verified !== true) {
+    throw new Error('Email Google chưa được xác minh.');
+  }
+  if (decoded.firebase?.sign_in_provider && decoded.firebase.sign_in_provider !== 'google.com') {
+    throw new Error('Vui lòng đăng nhập bằng tài khoản Google.');
+  }
+  if (ALLOWED_HD) {
+    const domain = email.split('@')[1] || '';
+    if (domain !== ALLOWED_HD) {
+      throw new Error(`Chỉ chấp nhận tài khoản thuộc tên miền ${ALLOWED_HD}.`);
+    }
+  }
+  return {
+    email,
+    name: typeof decoded.name === 'string' ? decoded.name : undefined,
+    picture: typeof decoded.picture === 'string' ? decoded.picture : undefined,
+  };
+}
+
 // ---------- Route handlers ----------
 export function authConfig(_req: Request, res: Response) {
-  res.json({ enabled: AUTH_ENABLED, clientId: GOOGLE_CLIENT_ID || null, allowedDomain: ALLOWED_HD || null });
+  res.json({
+    enabled: AUTH_ENABLED,
+    mode: AUTH_MODE,
+    clientId: GOOGLE_CLIENT_ID || null,
+    firebaseConfig: AUTH_MODE === 'firebase' ? FIREBASE_WEB_CONFIG : null,
+    allowedDomain: ALLOWED_HD || null,
+  });
 }
 
 export function authMe(req: Request, res: Response) {
@@ -136,11 +259,35 @@ export function authMe(req: Request, res: Response) {
 
 export async function authGoogle(req: Request, res: Response) {
   if (!AUTH_ENABLED) return res.status(400).json({ error: 'Đăng nhập đang tắt (AUTH_DISABLED=true).' });
-  if (!GOOGLE_CLIENT_ID) return res.status(503).json({ error: 'Máy chủ chưa cấu hình GOOGLE_CLIENT_ID.' });
+  if (AUTH_MODE === 'none') return res.status(503).json({ error: 'Máy chủ chưa cấu hình xác thực Google.' });
+
   try {
-    const claims = await verifyGoogleIdToken(String(req.body?.credential || ''));
-    const email = String(claims.email).toLowerCase().trim();
-    const u = findAuthorizedUser(email);
+    let email = '';
+    let name: string | undefined;
+    let picture: string | undefined;
+
+    const fbToken = typeof req.body?.firebaseIdToken === 'string' ? req.body.firebaseIdToken.trim() : '';
+    const gisCredential = typeof req.body?.credential === 'string' ? req.body.credential.trim() : '';
+    const expectedNonce = typeof req.body?.nonce === 'string' ? req.body.nonce.trim() : undefined;
+
+    if (fbToken && FIREBASE_WEB_CONFIG) {
+      const verified = await verifyFirebaseGoogleToken(fbToken);
+      email = verified.email;
+      name = verified.name;
+      picture = verified.picture;
+    } else if (gisCredential && (GOOGLE_CLIENT_ID || FIREBASE_WEB_CONFIG?.oAuthClientId)) {
+      const claims = await verifyGoogleIdToken(gisCredential, expectedNonce);
+      email = String(claims.email).toLowerCase().trim();
+      name = claims.name;
+      picture = claims.picture;
+    } else {
+      return res.status(400).json({ error: 'Thiếu mã xác thực Google hợp lệ.' });
+    }
+
+    let u = findAuthorizedUser(email);
+    if (!u) {
+      u = ensureInitialGoogleAdmin(email, name);
+    }
     if (!u) {
       return res.status(403).json({
         error: `Tài khoản ${email} không có trong danh sách phân quyền hoặc đã bị khóa. Vui lòng liên hệ quản trị viên.`,
@@ -148,8 +295,10 @@ export async function authGoogle(req: Request, res: Response) {
         email,
       });
     }
-    setSessionCookie(req, res, makeToken(email, claims.picture), SESSION_HOURS * 3600);
-    res.json({ ok: true, user: { ...u, picture: claims.picture } });
+
+    const sessionToken = makeToken(email, picture);
+    setSessionCookie(req, res, sessionToken, SESSION_HOURS * 3600);
+    res.json({ ok: true, user: { ...u, picture }, sessionToken });
   } catch (err) {
     res.status(401).json({ error: err instanceof Error ? err.message : String(err) });
   }

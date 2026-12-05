@@ -294,6 +294,32 @@
 .login-btn-wrap { min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .login-gbtn { display: flex; justify-content: center; min-height: 44px; }
 .login-gbtn:empty { display: none; }
+.google-signin-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  width: min(320px, 100%); min-height: 44px; padding: 0 20px;
+  border-radius: 999px; border: 1px solid var(--line-2);
+  background: #fff; color: #1f1f1f; font-family: inherit; font-size: 14px; font-weight: 500;
+  cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  transition: background-color .15s ease, box-shadow .15s ease, border-color .15s ease, transform .08s ease;
+}
+.google-signin-btn:hover:not(:disabled) {
+  background: #f8fafc; border-color: #c7d2e0; box-shadow: 0 2px 6px rgba(0,0,0,.12);
+}
+.google-signin-btn:active:not(:disabled) { transform: scale(.99); }
+.google-signin-btn:disabled { opacity: .6; cursor: not-allowed; }
+[data-theme="dark"] .google-signin-btn {
+  background: #131314; color: #e3e3e3; border-color: #444746;
+}
+[data-theme="dark"] .google-signin-btn:hover:not(:disabled) {
+  background: #1f1f21; border-color: #5e6261;
+}
+.login-alt-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 12.5px; font-weight: 500; color: var(--pri); padding: 6px 12px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--card-2);
+  text-decoration: none; transition: background-color .15s, border-color .15s;
+}
+.login-alt-link:hover { background: var(--pri-soft); border-color: var(--pri-2); text-decoration: none; }
 .login-wait { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .login-wait svg { width: 16px; height: 16px; }
 .spin { animation: spin .8s linear infinite; }

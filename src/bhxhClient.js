@@ -1,6 +1,8 @@
 /* =====================================================================
    GIAO DIỆN WEB APP BHXH (chạy trên trình duyệt)
    ===================================================================== */
+import { getAuthHeaders, notifySessionExpired } from './auth';
+
 const S = {
   user: null, info: {}, kys: [], khoan: [], mapl: [], phongBan: [], lists: {}, today: '',
   view: 'tongquan', nvKy: null, nvData: null, ttKy: null, ttData: null,
@@ -359,14 +361,18 @@ function appConfirm(msg) {
 }
 async function api(fn, ...args) {
   const email = getActiveUserEmail();
-  const headers = { "Content-Type": "application/json" };
+  const headers = { "Content-Type": "application/json", ...getAuthHeaders() };
   if (email) headers["X-User-Email"] = email;
   const resp = await fetch("/api/rpc/" + encodeURIComponent(fn), {
     method: "POST",
+    credentials: "same-origin",
     headers,
     body: JSON.stringify({ args }),
   });
   const json = await resp.json().catch(() => ({}));
+  if (resp.status === 401) {
+    notifySessionExpired();
+  }
   if (!resp.ok || json.ok === false) {
     throw new Error((json && json.error) || ("Lỗi máy chủ (" + resp.status + ")"));
   }
@@ -470,10 +476,10 @@ async function boot() {
   try {
     const d = await api('apiBootstrap');
     Object.assign(S, d);
-    $('ctyName').textContent = S.info.tenCty || '';
     let usersList = [];
     try {
-      const uResp = await fetch("/api/users");
+      const uResp = await fetch("/api/users", { credentials: "same-origin", headers: getAuthHeaders() });
+      if (uResp.status === 401) notifySessionExpired();
       const uJson = await uResp.json();
       usersList = uJson.users || [];
     } catch (e) {}
@@ -525,7 +531,6 @@ async function refreshDanhMuc() {
     S.cache = {};
     const d = await run('apiBootstrap');
     Object.assign(S, d);
-    $('ctyName').textContent = S.info.tenCty || '';
     toast('Đã làm mới toàn bộ dữ liệu từ Google Sheet.', 'ok');
     go(S.view);
   });
@@ -1810,7 +1815,6 @@ function setInfo() {
 function saveInfo() {
   act(async () => {
     S.info = await run('apiSaveInfo', formData('infoF'));
-    $('ctyName').textContent = S.info.tenCty || '';
     toast('Đã lưu thông tin chung.', 'ok');
   });
 }

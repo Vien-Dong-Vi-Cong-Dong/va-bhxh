@@ -208,7 +208,6 @@ export default function App() {
           </span>
           <span className="brand-text">
             <span>Quản lý BHXH</span>
-            <small id="ctyName"></small>
           </span>
         </div>
         <nav id="nav"></nav>

@@ -3254,6 +3254,44 @@ export function listAvailableUsers() {
     .map(r => ({ email: r.email.toLowerCase().trim(), hoTen: r.hoTen || r.email, vaiTro: r.vaiTro }));
 }
 
+export function ensureInitialGoogleAdmin(email, hoTen) {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return null;
+  return withLock_(function () {
+    const rows = load_(T.PQ).rows;
+    const existing = rows.find(r => String(r.email || '').toLowerCase().trim() === cleanEmail);
+    if (existing) {
+      if (existing.trangThai === PQ_KHOA || LISTS.role.indexOf(existing.vaiTro) < 0) return null;
+      return { email: cleanEmail, hoTen: existing.hoTen || hoTen || cleanEmail, vaiTro: existing.vaiTro };
+    }
+    const envAdmin = String(process.env.ADMIN_EMAIL || process.env.INITIAL_ADMIN_EMAIL || '').toLowerCase().trim();
+    if (envAdmin) {
+      if (cleanEmail !== envAdmin) return null;
+    } else {
+      const props = PropertiesService.getScriptProperties();
+      if (props.getProperty('INITIAL_GOOGLE_ADMIN_CLAIMED') === '1') return null;
+      const hasRealAdmin = rows.some(r =>
+        r.vaiTro === ROLE.ADMIN &&
+        r.trangThai !== PQ_KHOA &&
+        String(r.email || '').toLowerCase().trim() !== DEFAULT_ADMIN_EMAIL
+      );
+      if (hasRealAdmin) return null;
+      props.setProperty('INITIAL_GOOGLE_ADMIN_CLAIMED', '1');
+    }
+    const displayName = String(hoTen || '').trim() || cleanEmail;
+    append_(T.PQ, [{
+      email: cleanEmail,
+      hoTen: displayName,
+      vaiTro: ROLE.ADMIN,
+      trangThai: PQ_HD,
+      ghiChu: 'Quản trị viên (đăng nhập Google)',
+    }]);
+    log_({ email: cleanEmail }, 'Kích hoạt Admin đầu tiên', cleanEmail);
+    persistStateNow();
+    return { email: cleanEmail, hoTen: displayName, vaiTro: ROLE.ADMIN };
+  });
+}
+
 export async function callApi(fnName, args = []) {
   const fn = API_METHODS[fnName];
   if (typeof fn !== "function") {
