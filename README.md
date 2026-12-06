@@ -26,6 +26,14 @@ Mọi thay đổi sau đó (nhân viên, kỳ BHXH, phân quyền…) lưu trong
 
 PostgreSQL có thể lấy miễn phí/giá rẻ ở Supabase, Neon, Railway, Render, Vercel Postgres, hoặc cài trên VPS.
 
+## Hostinger (Node.js) + Supabase
+
+- Hostinger hPanel → Websites → Node.js: kết nối repo GitHub, nhánh `main`, Build command `npm run build`,
+  Entry file `dist-server/server.js`, Node 22.
+- Biến môi trường (hPanel → Node.js → Environment variables): `NODE_ENV=production`, `DATABASE_URL`
+  (Supabase → Project Settings → Database → Connection string, chế độ **Session pooler**, cổng 5432),
+  `GOOGLE_CLIENT_ID`, `SESSION_SECRET`.
+
 ## Đưa lên nền tảng khác
 
 Ứng dụng cần một nơi chạy Node.js (không phải trang tĩnh):
@@ -33,8 +41,8 @@ PostgreSQL có thể lấy miễn phí/giá rẻ ở Supabase, Neon, Railway, Re
 - **Docker** (VPS Hostinger, Render, Railway, Fly.io, Google Cloud Run…): dùng `Dockerfile` có sẵn.
 - **Node.js trực tiếp** (Hostinger Node.js, VPS…):
   ```bash
-  bun install && bun run build
-  NODE_ENV=production PORT=3000 bun run start
+  bun install && bun run build          # giao diện → dist/, máy chủ → dist-server/server.js
+  NODE_ENV=production PORT=3000 node dist-server/server.js
   ```
 
 Biến môi trường cần đặt trên nền tảng: `DATABASE_URL`, `GOOGLE_CLIENT_ID` (hoặc cấu hình Firebase),
