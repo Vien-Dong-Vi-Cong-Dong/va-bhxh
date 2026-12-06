@@ -71,6 +71,10 @@ export function isStateDirty(): boolean {
 export function markStateClean(): void {
   dirty = false;
 }
+/** Báo đã sửa trực tiếp state (vd. đồng bộ danh mục) để được lưu lại. */
+export function touchState(): void {
+  schedulePersist();
+}
 export function exportState(): PersistedState {
   return state;
 }
