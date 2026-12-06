@@ -6,6 +6,7 @@ import { DEFAULT_ADMIN_EMAIL, runWithUserEmail } from './gasShim.ts';
 import { AUTH_ENABLED, authConfig, authGoogle, authLogout, authMe, sessionUser, verifyCsrf } from './auth.ts';
 import { initStorage, withData } from './storage.ts';
 import { syncCatalogs } from './catalogSync.ts';
+import { removeSampleData } from './sampleCleanup.ts';
 
 /**
  * Chạy phần còn lại của yêu cầu trên dữ liệu mới nhất; giữ câu trả lời (res.json) lại cho tới khi
@@ -41,6 +42,7 @@ function withFreshData(req: Request, res: Response, next: NextFunction) {
 export async function createApp(opts: { serveClient?: boolean } = {}) {
   await initStorage({ seed: ensureSeeded, onReload: resetMemos });
   await syncCatalogs(resetMemos);
+  await removeSampleData(resetMemos);
 
   const app = express();
 
