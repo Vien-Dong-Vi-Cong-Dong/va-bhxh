@@ -26,6 +26,11 @@ bun run dev            # http://localhost:3000
 (gồm danh sách Phân quyền) được đưa lên làm dữ liệu ban đầu. Mọi thay đổi sau đó lưu trong CSDL và mọi thiết bị,
 trình duyệt đều thấy ngay.
 
+### Danh mục (Khoản trích đóng, Mã phân loại, Tỉ lệ Công đoàn)
+
+Ba bảng này được quản lý trong `data/bhxh-db.json`. Khi nội dung của chúng trong file thay đổi, lần khởi động sau
+máy chủ ghi đè đúng 3 bảng đó trong CSDL (một lần cho mỗi phiên bản, có ghi Nhật ký); dữ liệu khác giữ nguyên.
+
 ### Chuyển sang CSDL khác (vd. MySQL Hostinger → Supabase)
 
 ```bash
