@@ -16,23 +16,32 @@ bun run dev            # http://localhost:3000
 
 ## Cơ sở dữ liệu
 
-| Biến môi trường | Lưu ở đâu | Khi nào dùng |
-| --- | --- | --- |
-| `DATABASE_URL=postgres://…` | Bảng `bhxh_state` trong PostgreSQL (tự tạo khi chạy lần đầu) | Chạy thật, nhiều người dùng, mọi nền tảng |
-| (để trống) | File `data/bhxh-db.json` (hoặc `DATA_FILE`) | Chạy thử trên máy / 1 máy chủ có ổ đĩa bền vững |
+| `DATABASE_URL` | Lưu ở đâu |
+| --- | --- |
+| `mysql://user:pass@127.0.0.1:3306/db` | MySQL (vd. MySQL của Hostinger) |
+| `postgresql://user:pass@host:5432/postgres` | PostgreSQL (vd. Supabase, Neon, Railway) |
+| (để trống) | File `data/bhxh-db.json` (hoặc `DATA_FILE`) – chỉ để chạy thử |
 
-Lần đầu kết nối CSDL trống, dữ liệu trong `data/bhxh-db.json` (gồm danh sách Phân quyền) được đưa lên làm dữ liệu ban đầu.
-Mọi thay đổi sau đó (nhân viên, kỳ BHXH, phân quyền…) lưu trong CSDL và mọi người dùng đều thấy ngay.
+Ứng dụng tự tạo bảng `bhxh_state` khi chạy lần đầu. Nếu CSDL trống, dữ liệu trong `data/bhxh-db.json`
+(gồm danh sách Phân quyền) được đưa lên làm dữ liệu ban đầu. Mọi thay đổi sau đó lưu trong CSDL và mọi thiết bị,
+trình duyệt đều thấy ngay.
 
-PostgreSQL có thể lấy miễn phí/giá rẻ ở Supabase, Neon, Railway, Render, Vercel Postgres, hoặc cài trên VPS.
+### Chuyển sang CSDL khác (vd. MySQL Hostinger → Supabase)
 
-## Hostinger (Node.js) + Supabase
+```bash
+FROM_URL="mysql://…" TO_URL="postgresql://…" npm run db:copy   # thêm --force để ghi đè dữ liệu ở đích
+```
+
+Sau đó đổi `DATABASE_URL` của ứng dụng sang chuỗi mới và khởi động lại.
+
+## Hostinger (Node.js)
 
 - Hostinger hPanel → Websites → Node.js: kết nối repo GitHub, nhánh `main`, Build command `npm run build`,
   Entry file `dist-server/server.js`, Node 22.
-- Biến môi trường (hPanel → Node.js → Environment variables): `NODE_ENV=production`, `DATABASE_URL`
-  (Supabase → Project Settings → Database → Connection string, chế độ **Session pooler**, cổng 5432),
-  `GOOGLE_CLIENT_ID`, `SESSION_SECRET`.
+- Biến môi trường (hPanel → Node.js → Environment variables): `NODE_ENV=production`, `GOOGLE_CLIENT_ID`,
+  `SESSION_SECRET`, `DATABASE_URL`:
+  - MySQL của Hostinger: `mysql://<user>:<mật khẩu>@127.0.0.1:3306/<tên database>`
+  - Supabase: Connect → Connection string → **Session pooler** (cổng 5432).
 
 ## Đưa lên nền tảng khác
 
