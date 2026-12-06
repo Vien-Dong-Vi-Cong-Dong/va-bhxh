@@ -18,8 +18,9 @@ export function getCurrentUserEmail(): string {
   return userContext.getStore()?.email || DEFAULT_ADMIN_EMAIL;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'bhxh-db.json');
+// Có thể đổi vị trí file dữ liệu bằng biến môi trường DATA_FILE (vd: /var/data/bhxh-db.json trên ổ đĩa bền vững)
+const DB_FILE = path.resolve(process.cwd(), process.env.DATA_FILE || 'data/bhxh-db.json');
+const DATA_DIR = path.dirname(DB_FILE);
 
 interface PersistedState {
   sheets: Record<string, unknown[][]>;
@@ -33,10 +34,14 @@ const state: PersistedState = {
   properties: {},
 };
 
+// Dữ liệu ban đầu đi kèm mã nguồn – dùng khi file dữ liệu (DATA_FILE) hoặc CSDL còn trống
+const SEED_FILE = path.resolve(process.cwd(), 'data/bhxh-db.json');
+
 function loadPersistedState(): void {
   try {
-    if (fs.existsSync(DB_FILE)) {
-      const raw = fs.readFileSync(DB_FILE, 'utf8');
+    const src = fs.existsSync(DB_FILE) ? DB_FILE : fs.existsSync(SEED_FILE) ? SEED_FILE : null;
+    if (src) {
+      const raw = fs.readFileSync(src, 'utf8');
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
       if (parsed && typeof parsed === 'object') {
         state.sheets = parsed.sheets || {};
@@ -51,24 +56,53 @@ function loadPersistedState(): void {
 
 loadPersistedState();
 
+// ---- Lưu trữ ----
+// Mặc định ghi ra file data/bhxh-db.json. Khi dùng cơ sở dữ liệu ngoài (Postgres – xem server/storage.ts)
+// thì chỉ đánh dấu "có thay đổi"; storage.ts sẽ ghi vào CSDL sau mỗi yêu cầu.
+let fileMode = true;
+let dirty = false;
+
+export function useExternalStorage(): void {
+  fileMode = false;
+}
+export function isStateDirty(): boolean {
+  return dirty;
+}
+export function markStateClean(): void {
+  dirty = false;
+}
+export function exportState(): PersistedState {
+  return state;
+}
+export function importState(data: Partial<PersistedState> | null | undefined): void {
+  state.sheets = data?.sheets || {};
+  state.sheetOrder = data?.sheetOrder || Object.keys(state.sheets);
+  state.properties = data?.properties || {};
+  dirty = false;
+  memCache.clear();
+}
+
 let saveTimer: NodeJS.Timeout | null = null;
 export function persistStateNow(): void {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  if (!fileMode) return;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     fs.writeFileSync(DB_FILE, JSON.stringify(state), 'utf8');
+    dirty = false;
   } catch (err) {
     console.warn('[BHXH] Failed to persist state:', err);
   }
 }
 
 function schedulePersist(): void {
-  if (saveTimer) return;
+  dirty = true;
+  if (!fileMode || saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
     persistStateNow();
@@ -577,9 +611,6 @@ export async function makeFileNode(
   format: string
 ): Promise<{ name: string; mime: string; data: string }> {
   if (format === 'pdf') {
-    // Bản web tĩnh: nạp phông tiếng Việt (tải khi cần) trước khi dựng PDF
-    const loader = (globalThis as { __loadVnPdfFonts?: () => Promise<void> }).__loadVnPdfFonts;
-    if (loader) await loader();
     return buildPdfReport(doc);
   }
   const signers = (doc.signers || []).filter((x) => x.vaiTro || x.hoTen);
@@ -638,11 +669,13 @@ export async function makeFileNode(
   return makeGridFileNode(doc.fileName, grid, 1, [], format === 'csv' ? 'csv' : 'xlsx');
 }
 
-type PdfFontSource = string | Uint8Array;
-function findVietnameseFont(): { regular: PdfFontSource; bold: PdfFontSource } | null {
-  const preloaded = (globalThis as { __VN_PDF_FONTS?: { regular: Uint8Array; bold: Uint8Array } }).__VN_PDF_FONTS;
-  if (preloaded) return preloaded;
+function findVietnameseFont(): { regular: string; bold: string } | null {
   const candidates = [
+    // Phông đi kèm mã nguồn (Liberation Sans, giấy phép SIL OFL) – có đủ dấu tiếng Việt trên mọi nền tảng
+    {
+      regular: path.resolve(process.cwd(), 'server/fonts/LiberationSans-Regular.ttf'),
+      bold: path.resolve(process.cwd(), 'server/fonts/LiberationSans-Bold.ttf'),
+    },
     {
       regular: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
       bold: '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
@@ -666,8 +699,7 @@ function buildPdfReport(doc: ReportDoc): Promise<{ name: string; mime: string; d
       layout: 'landscape',
       margins: { top: 28, bottom: 28, left: 24, right: 24 },
       bufferPages: true,
-      // Bản pdfkit cho trình duyệt không có sẵn Helvetica → dùng phông tiếng Việt làm phông mặc định
-      ...(fonts ? { font: fonts.regular as string } : {}),
+      ...(fonts ? { font: fonts.regular } : {}),
     });
     const chunks: Buffer[] = [];
     pdf.on('data', (c: Buffer) => chunks.push(c));
@@ -684,8 +716,8 @@ function buildPdfReport(doc: ReportDoc): Promise<{ name: string; mime: string; d
     const fontRegular = fonts ? 'VNRegular' : 'Helvetica';
     const fontBold = fonts ? 'VNBold' : 'Helvetica-Bold';
     if (fonts) {
-      pdf.registerFont(fontRegular, fonts.regular as string);
-      pdf.registerFont(fontBold, fonts.bold as string);
+      pdf.registerFont(fontRegular, fonts.regular);
+      pdf.registerFont(fontBold, fonts.bold);
     }
 
     const pageW = pdf.page.width - pdf.page.margins.left - pdf.page.margins.right;

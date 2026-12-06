@@ -1808,9 +1808,10 @@ async function tlcdDel(row) {
 function setInfo() {
   const i = S.info, dis = can('tl_sua') ? '' : 'disabled';
   const f = (k, l, t) => `<label>${l}<input name="${k}" type="${t || 'text'}" value="${esc(i[k] ?? '')}" ${dis}></label>`;
-  $('setBody').innerHTML = `<div class="card"><form id="infoF" onsubmit="return false"><div class="form">
-    ${f('maCty', 'Mã công ty')}${f('tenCty', 'Tên công ty')}${f('mst', 'Mã số thuế')}
-    <label class="full">Địa chỉ<input name="diaChi" value="${esc(i.diaChi || '')}" ${dis}></label>
+  // Bố cục: 2 cột (Mã công ty | Mã số thuế, Tên công ty | Địa chỉ) rồi 3 cột cho các mức lương
+  $('setBody').innerHTML = `<div class="card"><form id="infoF" onsubmit="return false"><div class="form form-info">
+    ${f('maCty', 'Mã công ty')}${f('mst', 'Mã số thuế')}
+    ${f('tenCty', 'Tên công ty')}${f('diaChi', 'Địa chỉ')}
     ${f('vung', 'Vùng lương tối thiểu')}${f('luongToiThieu', 'Mức lương tối thiểu vùng (để cảnh báo)', 'number')}
     ${f('luongCoSo', 'Mức lương cơ sở (tham khảo)', 'number')}
     </div></form>

@@ -3248,6 +3248,12 @@ export function ensureSeeded() {
   });
 }
 
+/** Xóa các giá trị nhớ tạm trong bộ nhớ – gọi khi nạp lại dữ liệu từ CSDL do máy chủ khác vừa ghi. */
+export function resetMemos() {
+  PQM_MEMO_ = null;
+  TD_MEMO_ = null;
+}
+
 export function listAvailableUsers() {
   return load_(T.PQ).rows
     .filter(r => r.email && r.trangThai !== PQ_KHOA)
