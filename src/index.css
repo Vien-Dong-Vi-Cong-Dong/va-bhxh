@@ -95,6 +95,10 @@
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow-sm); }
   .stat .lbl { color: var(--muted); font-size: 12px; font-weight: 500; }
   .stat .val { font-size: 24px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .stats.stats-1row { grid-template-columns: repeat(10, minmax(92px, 1fr)); gap: 8px; overflow-x: auto; }
+  .stats.stats-1row .stat { min-width: 0; padding: 10px 9px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; border-radius: var(--radius-sm); }
+  .stats.stats-1row .stat .lbl { font-size: 11px; line-height: 1.25; }
+  .stats.stats-1row .stat .val { font-size: clamp(13px, 1.05vw, 18px); margin-top: 0; white-space: nowrap; }
   button.btn, .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink);
     padding: 8px 14px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-sm); transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
   .btn:hover { border-color: var(--pri-2); background: var(--hover); }
