@@ -360,14 +360,42 @@ function khoiTaoCauTruc() {
       { ma: 'NN', moTa: 'Người nước ngoài', trangThai: TT_AD,
         khoanNLD: 'BHXH_NLD; BHYT_NLD; DPCD_NLD', khoanDN: 'BHXH_DN; BHTNLD_DN; BHYT_DN; KPCD_DN', ghiChu: 'Mẫu – kiểm tra lại' },
       { ma: 'HT', moTa: 'Người đang hưởng lương hưu', trangThai: TT_AD,
-        khoanNLD: 'DPCD_NLD', khoanDN: 'BHTNLD_DN; KPCD_DN', ghiChu: 'Mẫu – kiểm tra lại' }
+        khoanNLD: '', khoanDN: '', ghiChu: 'Mẫu – kiểm tra lại' },
+      { ma: 'KHL', moTa: 'Không hưởng lương từ 14 ngày làm việc trở lên', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: '', ghiChu: '' },
+      { ma: 'KHL_BHYT', moTa: 'Không hưởng lương nhưng có tham gia BHYT', trangThai: TT_AD,
+        khoanNLD: 'BHYT_NLD=4.5', khoanDN: '', ghiChu: '' },
+      { ma: 'HD2', moTa: 'HĐLĐ thứ 2 không tham gia công đoàn', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: 'BHTNLD_DN; KPCD_DN', ghiChu: '' },
+      { ma: 'HD2_CD', moTa: 'HĐLĐ thứ 2 có tham gia công đoàn', trangThai: TT_AD,
+        khoanNLD: 'DPCD_NLD', khoanDN: 'BHTNLD_DN; KPCD_DN', ghiChu: '' },
+      { ma: 'NV', moTa: 'Nghỉ việc NLĐ và Công ty chỉ tham gia BHXH', trangThai: TT_AD,
+        khoanNLD: 'BHYT_NLD', khoanDN: 'BHYT_DN', ghiChu: '' },
+      { ma: 'TV', moTa: 'Thử việc', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: '', ghiChu: '' },
+      { ma: 'TS', moTa: 'Thai sản', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: 'KPCD_DN', ghiChu: '' },
+      { ma: 'OD', moTa: 'Ốm đau trên 14 ngày', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: '', ghiChu: '' },
+      { ma: 'NV_KBHYT', moTa: 'Nghỉ việc không tính BHYT', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: '', ghiChu: '' },
+      { ma: 'TTDPCD', moTa: 'Truy thu đoàn phí công đoàn', trangThai: TT_AD,
+        khoanNLD: 'DPCD_NLD', khoanDN: '', ghiChu: '' },
+      { ma: 'TTKPCD', moTa: 'Truy thu Kinh phí Công đoàn', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: 'KPCD_DN', ghiChu: '' },
+      { ma: 'KDDK', moTa: 'Không đủ điều kiện tham gia BHXH', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: '', ghiChu: '' },
+      { ma: 'NV_CTBHYT', moTa: 'Nghỉ việc Công ty đóng toàn bộ BHYT', trangThai: TT_AD,
+        khoanNLD: '', khoanDN: 'BHYT_DN=4.5', ghiChu: '' },
+      { ma: 'HT_CD', moTa: 'Hưu trí có tham gia Công đoàn', trangThai: TT_AD,
+        khoanNLD: 'DPCD_NLD', khoanDN: '', ghiChu: '' }
     ]);
   }
   if (created.PQ && me) {
     append_(T.PQ, [{ email: me, hoTen: 'Chủ sở hữu', vaiTro: ROLE.ADMIN, trangThai: PQ_HD, ghiChu: 'Tạo khi khởi tạo' }]);
   }
   if (created.TLCD) {
-    append_(T.TLCD, [{ id: 'TL1', tyLeGiuLaiNLD: 40, tyLeGiuLaiDN: 40, ngayHL: '2026-01-01',
+    append_(T.TLCD, [{ id: 'TL1', tyLeGiuLaiNLD: 70, tyLeGiuLaiDN: 75, ngayHL: '2025-12-01',
       ghiChu: 'Số liệu mẫu – kiểm tra lại quy định của Công đoàn cấp trên' }]);
   }
 
