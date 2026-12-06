@@ -563,7 +563,8 @@ export function makeGridFileNode(
     const ews = XLSX.utils.aoa_to_sheet(es.grid);
     XLSX.utils.book_append_sheet(wb, ews, es.name.slice(0, 31));
   }
-  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  // type 'array' chạy được cả trên máy chủ Node lẫn bản web tĩnh (trình duyệt không có Buffer thật)
+  const buf = Buffer.from(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
   return {
     name: `${fileName}.xlsx`,
     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -576,6 +577,9 @@ export async function makeFileNode(
   format: string
 ): Promise<{ name: string; mime: string; data: string }> {
   if (format === 'pdf') {
+    // Bản web tĩnh: nạp phông tiếng Việt (tải khi cần) trước khi dựng PDF
+    const loader = (globalThis as { __loadVnPdfFonts?: () => Promise<void> }).__loadVnPdfFonts;
+    if (loader) await loader();
     return buildPdfReport(doc);
   }
   const signers = (doc.signers || []).filter((x) => x.vaiTro || x.hoTen);
@@ -634,7 +638,10 @@ export async function makeFileNode(
   return makeGridFileNode(doc.fileName, grid, 1, [], format === 'csv' ? 'csv' : 'xlsx');
 }
 
-function findVietnameseFont(): { regular: string; bold: string } | null {
+type PdfFontSource = string | Uint8Array;
+function findVietnameseFont(): { regular: PdfFontSource; bold: PdfFontSource } | null {
+  const preloaded = (globalThis as { __VN_PDF_FONTS?: { regular: Uint8Array; bold: Uint8Array } }).__VN_PDF_FONTS;
+  if (preloaded) return preloaded;
   const candidates = [
     {
       regular: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
@@ -653,11 +660,14 @@ function findVietnameseFont(): { regular: string; bold: string } | null {
 
 function buildPdfReport(doc: ReportDoc): Promise<{ name: string; mime: string; data: string }> {
   return new Promise((resolve, reject) => {
+    const fonts = findVietnameseFont();
     const pdf = new PDFDocument({
       size: 'A4',
       layout: 'landscape',
       margins: { top: 28, bottom: 28, left: 24, right: 24 },
       bufferPages: true,
+      // Bản pdfkit cho trình duyệt không có sẵn Helvetica → dùng phông tiếng Việt làm phông mặc định
+      ...(fonts ? { font: fonts.regular as string } : {}),
     });
     const chunks: Buffer[] = [];
     pdf.on('data', (c: Buffer) => chunks.push(c));
@@ -671,12 +681,11 @@ function buildPdfReport(doc: ReportDoc): Promise<{ name: string; mime: string; d
     });
     pdf.on('error', reject);
 
-    const fonts = findVietnameseFont();
     const fontRegular = fonts ? 'VNRegular' : 'Helvetica';
     const fontBold = fonts ? 'VNBold' : 'Helvetica-Bold';
     if (fonts) {
-      pdf.registerFont(fontRegular, fonts.regular);
-      pdf.registerFont(fontBold, fonts.bold);
+      pdf.registerFont(fontRegular, fonts.regular as string);
+      pdf.registerFont(fontBold, fonts.bold as string);
     }
 
     const pageW = pdf.page.width - pdf.page.margins.left - pdf.page.margins.right;

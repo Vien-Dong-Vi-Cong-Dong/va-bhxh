@@ -5,6 +5,21 @@
 import './env';
 import { API_METHODS, callApi, ensureSeeded, listAvailableUsers } from '../server/bhxhCore.js';
 import { DEFAULT_ADMIN_EMAIL, runWithUserEmail } from '../server/gasShim.ts';
+import vnFontRegularUrl from './fonts/LiberationSans-Regular.ttf?url';
+import vnFontBoldUrl from './fonts/LiberationSans-Bold.ttf?url';
+
+// Xuất PDF trong trình duyệt: phông tiếng Việt chỉ tải khi bấm "PDF" lần đầu
+let vnFonts: Promise<void> | null = null;
+(globalThis as { __loadVnPdfFonts?: () => Promise<void> }).__loadVnPdfFonts = () =>
+  (vnFonts ??= Promise.all(
+    [vnFontRegularUrl, vnFontBoldUrl].map(async (u) => {
+      const r = await fetch(u);
+      if (!r.ok) throw new Error('Không tải được phông chữ cho PDF.');
+      return new Uint8Array(await r.arrayBuffer());
+    }),
+  ).then(([regular, bold]) => {
+    (globalThis as { __VN_PDF_FONTS?: unknown }).__VN_PDF_FONTS = { regular, bold };
+  }).catch((e) => { vnFonts = null; throw e; }));
 
 ensureSeeded();
 
