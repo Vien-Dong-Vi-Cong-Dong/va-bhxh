@@ -464,7 +464,11 @@ function download(res) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 function xuat(loai, thamSo, format) {
-  act(async () => { download(await run('apiXuat', loai, thamSo, format)); toast('Đã xuất file.', 'ok'); });
+  act(async () => {
+    const res = await run('apiXuat', loai, thamSo, format);
+    try { download(res); } catch (e) { toast('Không tạo được file tải về: ' + ((e && e.message) || e), 'err'); throw e; }
+    toast('Đã xuất file.', 'ok');
+  });
 }
 
 // ---------- Khởi động ----------

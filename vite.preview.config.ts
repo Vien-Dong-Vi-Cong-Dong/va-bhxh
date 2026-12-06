@@ -15,7 +15,7 @@ export default defineConfig({
       { find: /^node:fs$/, replacement: stub('fs.ts') },
       { find: /^node:path$/, replacement: stub('path.ts') },
       { find: /^node:crypto$/, replacement: stub('crypto.ts') },
-      { find: /^pdfkit$/, replacement: stub('pdfkit.ts') },
+      { find: /^pdfkit$/, replacement: path.resolve(import.meta.dirname, 'node_modules/pdfkit/js/pdfkit.browser.mjs') },
       { find: '@', replacement: path.resolve(import.meta.dirname, '.') },
     ],
   },
