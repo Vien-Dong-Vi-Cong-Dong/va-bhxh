@@ -27,6 +27,11 @@ function stamp(): string {
 }
 
 export async function removeSampleData(onChanged: () => void): Promise<void> {
+  await removeSampleEmployees(onChanged);
+  await removeSamplePeriods(onChanged);
+}
+
+async function removeSampleEmployees(onChanged: () => void): Promise<void> {
   await withData(() => {
     const state = exportState();
     if (state.properties[PROP] === '1') return;
@@ -55,6 +60,54 @@ export async function removeSampleData(onChanged: () => void): Promise<void> {
       if (Array.isArray(log)) log.push([stamp(), 'hệ thống', 'Xóa dữ liệu mẫu', removed.join('; ')]);
       onChanged();
       console.log(`[BHXH] Đã xóa dữ liệu mẫu – ${removed.join('; ')}`);
+    }
+    touchState();
+  });
+}
+
+/**
+ * Xóa các kỳ BHXH mẫu (do tài khoản mẫu admin@congty.vn tạo). Kỳ nào đã có dữ liệu thật
+ * (Dữ liệu kỳ, Kết quả tính, Truy thu – Thoái thu) thì giữ lại.
+ */
+const PROP_KY = 'SAMPLE_CLEANUP_KY_V1';
+const SAMPLE_CREATOR = 'admin@congty.vn';
+const KY_DATA_SHEETS = ['Dữ liệu kỳ', 'Kết quả tính', 'Truy thu - Thoái thu'];
+
+async function removeSamplePeriods(onChanged: () => void): Promise<void> {
+  await withData(() => {
+    const state = exportState();
+    if (state.properties[PROP_KY] === '1') return;
+    const used = new Set<string>();
+    for (const name of KY_DATA_SHEETS) {
+      const rows = state.sheets[name];
+      if (!Array.isArray(rows) || rows.length < 2) continue;
+      const cols = rows[0].map((h, i) => (String(h).trim().startsWith('Kỳ') ? i : -1)).filter((i) => i >= 0);
+      for (const r of rows.slice(1)) for (const i of cols) used.add(String(r[i] ?? '').trim());
+    }
+    const rows = state.sheets['Kỳ BHXH'];
+    const removed: string[] = [];
+    if (Array.isArray(rows) && rows.length > 1) {
+      const header = rows[0].map((h) => String(h).trim());
+      const iKy = header.indexOf('Kỳ');
+      const iTao = header.indexOf('Người tạo');
+      if (iKy >= 0 && iTao >= 0) {
+        const keep = rows.filter((r, i) => {
+          if (i === 0) return true;
+          const ky = String(r[iKy] ?? '').trim();
+          const sample = String(r[iTao] ?? '').trim().toLowerCase() === SAMPLE_CREATOR && !used.has(ky);
+          if (sample) removed.push(ky);
+          return !sample;
+        });
+        rows.splice(0, rows.length, ...keep);
+      }
+    }
+    state.properties[PROP_KY] = '1';
+    if (removed.length) {
+      state.properties.dataVer = Date.now().toString(36) + 'cleanky';
+      const log = state.sheets['Nhật ký'];
+      if (Array.isArray(log)) log.push([stamp(), 'hệ thống', 'Xóa kỳ BHXH mẫu', removed.join(', ')]);
+      onChanged();
+      console.log(`[BHXH] Đã xóa kỳ BHXH mẫu: ${removed.join(', ')}`);
     }
     touchState();
   });
