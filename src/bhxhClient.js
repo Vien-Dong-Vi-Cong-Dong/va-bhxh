@@ -528,14 +528,14 @@ function go(v) {
 }
 async function refreshKys() { S.kys = await api('apiListKy'); S.cache['ky-list'] = S.kys; }
 // Các danh mục (Khoản trích đóng, Mã phân loại, Tỉ lệ Công đoàn, Phòng ban, Thông tin chung) chỉ tải lúc mở trang.
-// Nếu vừa sửa tay trên Google Sheet, bấm nút này để nạp lại mà không cần tải lại cả trang.
+// Bấm nút này để nạp lại từ máy chủ mà không cần tải lại cả trang.
 async function refreshDanhMuc() {
   act(async () => {
-    await run('apiLamMoiCache'); // bỏ mọi kết quả đang nhớ tạm phía server, đọc lại toàn bộ từ Sheet
+    await run('apiLamMoiCache'); // bỏ mọi kết quả đang nhớ tạm phía server, đọc lại toàn bộ từ máy chủ
     S.cache = {};
     const d = await run('apiBootstrap');
     Object.assign(S, d);
-    toast('Đã làm mới toàn bộ dữ liệu từ Google Sheet.', 'ok');
+    toast('Đã làm mới toàn bộ dữ liệu từ máy chủ.', 'ok');
     go(S.view);
   });
 }
